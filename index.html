@@ -117,6 +117,7 @@ footer p{margin:auto;max-width:none}
 #juego{padding:var(--aire) 1.25rem;text-align:center;background:var(--crema)}
 #juego h2{margin-bottom:.75rem}
 #arcade{display:block;width:min(100%,22rem);aspect-ratio:8/11;margin:1.5rem auto .75rem;image-rendering:pixelated;touch-action:none;cursor:pointer;border:4px solid var(--oro)}
+#sonido{font:400 .9rem Montserrat,system-ui,sans-serif;background:none;border:1px solid var(--bosque);color:var(--bosque);padding:.7rem 1.4rem;cursor:pointer;margin:.75rem 0}
 </style>
 </head>
 <body>
@@ -166,9 +167,10 @@ footer p{margin:auto;max-width:none}
 </section>
 <section id="juego">
  <h2>Makech Arcade</h2>
- <p>Atrapa cacao, café y croissants. Esquiva las gotas de agua.</p>
+ <p>Atrapa cacao, café y croissants, esquiva el agua y llega a la fiesta.</p>
  <canvas id="arcade" width="160" height="220" tabindex="0" role="application" aria-label="Juego Makech Arcade. Mueve el escarabajo con las flechas o con el dedo; Enter para empezar."></canvas>
  <p>Desliza el dedo sobre el juego o usa las flechas.</p>
+ <button type="button" id="sonido" aria-pressed="false">Activar música de fiesta</button>
  <p id="marcador" role="status" aria-live="polite"></p>
 </section>
 <div class="visita">
@@ -227,32 +229,62 @@ var bicho=[
 '......ooo......'];
 var cosas={
 cacao:['..ddd..','.dccdd.','dccdccd','dcdcccd','dccdccd','.ddcdd.','..ddd..'],
+malteada:['....a..','...a...','.mmmmm.','mmmmmmm','.ccccc.','.ccccc.','..ccc..'],
 cafe:['.m.m...','..m.m..','mmmmm..','mdddmmm','mmmmm.m','mmmmmmm','.mmm...'],
 pan:['.......','..ooo..','.ocococ','ocococo','oc...co','o.....o','.......'],
 gota:['...a...','...a...','..aaa..','.amaaa.','.amaaa.','.aaaaa.','..aaa..']};
 function pinta(s,px,py){var n=2;for(var f=0;f<s.length;f++)for(var i=0;i<s[f].length;i++){var col=C[s[f][i]];if(col){x.fillStyle=col;x.fillRect(Math.round(px)+i*n,Math.round(py)+f*n,n,n)}}}
-var estado='inicio',jx,obj,puntos,vidas,reloj,t0,dir=0,record=0;
+var reloj2=0,fase=0,aviso=0,estado='inicio',jx,obj,puntos,vidas,reloj,t0,dir=0,record=0;
 try{record=+localStorage.getItem('makech-record')||0}catch(e){}
-function empezar(){estado='juego';jx=65;obj=[];puntos=0;vidas=3;reloj=0;t0=null;msg.textContent='';requestAnimationFrame(ciclo)}
+function empezar(){estado='juego';jx=65;obj=[];puntos=0;vidas=3;reloj=0;reloj2=0;fase=0;aviso=0;t0=null;msg.textContent='';requestAnimationFrame(ciclo)}
 function texto(t,y,col,tam){x.fillStyle=col;x.font=(tam||8)+'px monospace';x.textAlign='center';x.fillText(t,80,y)}
-function fondo(){x.fillStyle=C.k;x.fillRect(0,0,160,220);x.fillStyle='#14452f';for(var i=0;i<160;i+=16){x.fillRect(i,212,14,8);x.fillRect(i+3,209,8,3)}}
+function nivel(){return estado!=='juego'?0:puntos>=30?2:puntos>=12?1:0}
+function caja(col,px,py,w,h){x.fillStyle=col;x.fillRect(px,py,w,h)}
+var luces=['#E0479E','#38D6E0','#F2C94C','#8C5CF0'];
+function fondo(){
+ var n=nivel(),i,f;
+ if(n===0){caja(C.k,0,0,160,220);for(i=0;i<160;i+=16){caja('#14452f',i,212,14,8);caja('#14452f',i+3,209,8,3)}}
+ else if(n===1){
+  ['#2A1B3D','#4A2545','#7A3348','#A84B3C'].forEach(function(col,k){caja(col,0,k*55,160,55)});
+  caja('#F2C94C',112,120,24,24);
+  for(i=0;i<7;i++)caja('#1B1020',24+i*8,212-(i+1)*9,112-i*16,9);
+  caja('#1B1020',70,135,20,14);caja('#1B1020',0,212,160,8);
+ }else{
+  f=Math.floor(reloj2*2);
+  caja('#140A24',0,0,160,220);
+  for(i=0;i<4;i++){x.globalAlpha=.16;x.fillStyle=luces[(i+f)%4];x.beginPath();x.moveTo(20+i*40,0);x.lineTo(i*40-14+(f%2)*24,180);x.lineTo(i*40+30+(f%2)*24,180);x.fill();x.globalAlpha=1}
+  var sube=f%2*2;
+  caja('#F5C9A0',73,116+sube,14,12);caja(C.k,71,112+sube,18,5);caja(luces[0],69,118+sube,4,8);caja(luces[0],87,118+sube,4,8);caja(C.k,76,121+sube,8,2);
+  caja(C.v,68,128+sube,24,14);
+  caja('#3A2A55',48,142,64,22);caja(C.o,48,142,64,2);
+  for(i=0;i<2;i++){caja(C.k,55+i*34,146,16,12);caja(C.m,61+i*34,150,4,4)}
+  texto('DJ',161,C.o,8);
+  [8,134].forEach(function(px){caja('#3A2A55',px,128,18,36);caja(C.k,px+4,132+sube,10,10);caja(C.k,px+3,147-sube,12,12)});
+  for(i=0;i<10;i++)for(var k=0;k<3;k++)caja((i+k+f)%2?luces[(i+k+f)%4]:'#241540',i*16,196+k*8,15,7);
+ }
+}
 function dibuja(){
  fondo();obj.forEach(function(o){pinta(cosas[o.t],o.x,o.y)});pinta(bicho,jx,180);
  x.fillStyle=C.m;x.font='8px monospace';x.textAlign='left';x.fillText('PUNTOS '+puntos,4,10);x.textAlign='right';x.fillStyle=C.o;x.fillText('VIDAS '+vidas,156,10);
+ if(aviso>0){texto(fase===2?'¡MODO FIESTA!':'ATARDECER MAYA',50,C.m,12);if(fase===2)texto('MALTEADAS +2',63,C.o)}
 }
 function ciclo(t){
  if(estado!=='juego')return;
  var dt=t0===null?0:Math.min((t-t0)/1000,.05);t0=t;
  jx=Math.max(0,Math.min(130,jx+dir*120*dt));
- reloj-=dt;
+ reloj-=dt;reloj2+=dt;aviso-=dt;
+ if(nivel()!==fase){
+  fase=nivel();aviso=2;
+  if(fase===2){obj=obj.filter(function(o){return o.t==='gota'});msg.textContent='¡Modo fiesta! Atrapa malteadas y esquiva el agua.'}
+ }
  if(reloj<=0){
-  var r=Math.random(),tipo=r<.32?'gota':r<.62?'cacao':r<.82?'cafe':'pan';
+  var r=Math.random(),tipo=r<.32?'gota':fase===2?'malteada':r<.62?'cacao':r<.82?'cafe':'pan';
   obj.push({t:tipo,x:Math.random()*146,y:12});reloj=Math.max(.3,.8-puntos*.006);
  }
- var v=55+puntos*1.2;
+ var v=Math.min(150,55+puntos*1.2);
  obj=obj.filter(function(o){
   o.y+=v*dt;
-  if(o.y+13>=184&&o.y<=202&&o.x+13>=jx+4&&o.x<=jx+26){if(o.t==='gota')vidas--;else puntos+=o.t==='pan'?3:1;return false}
+  if(o.y+13>=184&&o.y<=202&&o.x+13>=jx+4&&o.x<=jx+26){if(o.t==='gota')vidas--;else puntos+=o.t==='pan'?3:o.t==='malteada'?2:1;return false}
   return o.y<198;
  });
  if(vidas<=0){fin();return}
@@ -273,6 +305,18 @@ cv.addEventListener('keydown',function(e){
  else if((e.key==='Enter'||e.key===' ')&&estado!=='juego'){e.preventDefault();empezar()}
 });
 cv.addEventListener('keyup',function(e){if(e.key==='ArrowLeft'||e.key==='ArrowRight')dir=0});
+var boton=document.getElementById('sonido'),audio=null,musica=false,paso=0;
+function nota(f,d,tipo,vol){var o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;o.type=tipo;o.frequency.setValueAtTime(f,t);if(tipo==='sine')o.frequency.exponentialRampToValueAtTime(40,t+d);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+d)}
+setInterval(function(){
+ if(!musica||fase!==2||estado!=='juego'||document.hidden)return;
+ if(paso%2===0)nota(130,.18,'sine',.25);
+ nota([220,330,262,392,220,440,330,294][paso%8],.12,'square',.035);paso++;
+},235);
+boton.addEventListener('click',function(){
+ var A=window.AudioContext||window.webkitAudioContext;if(!A)return;
+ if(!audio)audio=new A();audio.resume();musica=!musica;
+ boton.setAttribute('aria-pressed',musica);boton.textContent=musica?'Silenciar música':'Activar música de fiesta';
+});
 cv.addEventListener('blur',function(){dir=0});
 fondo();pinta(bicho,65,56);texto('MAKECH',112,C.o,16);texto('ARCADE',128,C.m,10);texto('TOCA PARA JUGAR',168,C.o);
 })();
