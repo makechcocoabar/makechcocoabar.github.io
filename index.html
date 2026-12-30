@@ -113,14 +113,10 @@ footer p{margin:auto;max-width:none}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 
+
 #juego{padding:var(--aire) 1.25rem;text-align:center;background:var(--crema)}
 #juego h2{margin-bottom:.75rem}
-.memo{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;max-width:34rem;margin:2rem auto 1.25rem}
-@media(min-width:700px){.memo{grid-template-columns:repeat(4,1fr)}}
-.memo button{aspect-ratio:3/4;font:400 .78rem/1.35 Montserrat,system-ui,sans-serif;border:1px solid var(--oro);background:var(--bosque);color:var(--oro);cursor:pointer;padding:.35rem;hyphens:manual}
-.memo button.ver{background:var(--marfil);color:var(--cacao)}
-.memo button.ok{background:var(--marfil);color:var(--bosque);border-width:2px}
-#otra{font:400 .9rem Montserrat,system-ui,sans-serif;background:none;border:1px solid var(--bosque);color:var(--bosque);padding:.7rem 1.6rem;cursor:pointer;margin-top:.75rem}
+#arcade{display:block;width:min(100%,22rem);aspect-ratio:8/11;margin:1.5rem auto .75rem;image-rendering:pixelated;touch-action:none;cursor:pointer;border:4px solid var(--oro)}
 </style>
 </head>
 <body>
@@ -169,11 +165,11 @@ footer p{margin:auto;max-width:none}
  <div class="acciones"><a class="boton" href="https://www.instagram.com/makech_cocoabar/" target="_blank" rel="noopener">Ver Instagram</a></div>
 </section>
 <section id="juego">
- <h2>Memorama Makech</h2>
- <p>Encuentra las parejas de nuestra carta.</p>
- <div class="memo" id="memo"></div>
+ <h2>Makech Arcade</h2>
+ <p>Atrapa cacao, café y croissants. Esquiva las gotas de agua.</p>
+ <canvas id="arcade" width="160" height="220" tabindex="0" role="application" aria-label="Juego Makech Arcade. Mueve el escarabajo con las flechas o con el dedo; Enter para empezar."></canvas>
+ <p>Desliza el dedo sobre el juego o usa las flechas.</p>
  <p id="marcador" role="status" aria-live="polite"></p>
- <button type="button" id="otra">Jugar de nuevo</button>
 </section>
 <div class="visita">
  <section id="ubicacion">
@@ -210,34 +206,75 @@ document.getElementById('estado').textContent=(h>=8&&h<22)?'Abierto ahora, hasta
 </script>
 <script>
 (function(){
-var platos=['Café','Chocolate caliente','Malteadas','Chapatas','Pastas','Croissants'];
-var tablero=document.getElementById('memo'),marcador=document.getElementById('marcador');
-var abiertas,intentos,parejas,espera;
-function nuevo(){
- clearTimeout(espera);abiertas=[];intentos=0;parejas=0;tablero.innerHTML='';
- var c=platos.concat(platos);
- for(var i=c.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=c[i];c[i]=c[j];c[j]=t}
- c.forEach(function(n,i){
-  var b=document.createElement('button');b.type='button';b.dataset.n=n;tapar(b,i);
-  b.onclick=function(){voltear(b)};tablero.appendChild(b);
+var cv=document.getElementById('arcade'),x=cv.getContext('2d'),msg=document.getElementById('marcador');
+var C={k:'#0A2519',v:'#1F6B47',o:'#BFA374',m:'#F5F0E6',c:'#8A5A3B',d:'#4A2C1B',a:'#6FB7D6'};
+function spr(f){return f}
+var bicho=[
+'...o.......o...',
+'....o.....o....',
+'.....o...o.....',
+'.....ooooo.....',
+'....ommommo....',
+'.o..ooooooo..o.',
+'..ovvvvovvvvo..',
+'...vvvvovvvv...',
+'oooovvvovvvoooo',
+'...vvmvovvvv...',
+'...vmvvovvvv...',
+'..ovvvvovvvvo..',
+'.o..vvvovvv..o.',
+'o....vvovv....o',
+'......ooo......'];
+var cosas={
+cacao:['..ddd..','.dccdd.','dccdccd','dcdcccd','dccdccd','.ddcdd.','..ddd..'],
+cafe:['.m.m...','..m.m..','mmmmm..','mdddmmm','mmmmm.m','mmmmmmm','.mmm...'],
+pan:['.......','..ooo..','.ocococ','ocococo','oc...co','o.....o','.......'],
+gota:['...a...','...a...','..aaa..','.amaaa.','.amaaa.','.aaaaa.','..aaa..']};
+function pinta(s,px,py){var n=2;for(var f=0;f<s.length;f++)for(var i=0;i<s[f].length;i++){var col=C[s[f][i]];if(col){x.fillStyle=col;x.fillRect(Math.round(px)+i*n,Math.round(py)+f*n,n,n)}}}
+var estado='inicio',jx,obj,puntos,vidas,reloj,t0,dir=0,record=0;
+try{record=+localStorage.getItem('makech-record')||0}catch(e){}
+function empezar(){estado='juego';jx=65;obj=[];puntos=0;vidas=3;reloj=0;t0=null;msg.textContent='';requestAnimationFrame(ciclo)}
+function texto(t,y,col,tam){x.fillStyle=col;x.font=(tam||8)+'px monospace';x.textAlign='center';x.fillText(t,80,y)}
+function fondo(){x.fillStyle=C.k;x.fillRect(0,0,160,220);x.fillStyle='#14452f';for(var i=0;i<160;i+=16){x.fillRect(i,212,14,8);x.fillRect(i+3,209,8,3)}}
+function dibuja(){
+ fondo();obj.forEach(function(o){pinta(cosas[o.t],o.x,o.y)});pinta(bicho,jx,180);
+ x.fillStyle=C.m;x.font='8px monospace';x.textAlign='left';x.fillText('PUNTOS '+puntos,4,10);x.textAlign='right';x.fillStyle=C.o;x.fillText('VIDAS '+vidas,156,10);
+}
+function ciclo(t){
+ if(estado!=='juego')return;
+ var dt=t0===null?0:Math.min((t-t0)/1000,.05);t0=t;
+ jx=Math.max(0,Math.min(130,jx+dir*120*dt));
+ reloj-=dt;
+ if(reloj<=0){
+  var r=Math.random(),tipo=r<.32?'gota':r<.62?'cacao':r<.82?'cafe':'pan';
+  obj.push({t:tipo,x:Math.random()*146,y:12});reloj=Math.max(.3,.8-puntos*.006);
+ }
+ var v=55+puntos*1.2;
+ obj=obj.filter(function(o){
+  o.y+=v*dt;
+  if(o.y+13>=184&&o.y<=202&&o.x+13>=jx+4&&o.x<=jx+26){if(o.t==='gota')vidas--;else puntos+=o.t==='pan'?3:1;return false}
+  return o.y<198;
  });
- marcador.textContent='Intentos: 0';
+ if(vidas<=0){fin();return}
+ dibuja();requestAnimationFrame(ciclo);
 }
-function tapar(b,i){b.className='';b.textContent='Makech';b.setAttribute('aria-label','Carta tapada '+(i+1))}
-function voltear(b){
- if(abiertas.length===2||b.className)return;
- b.className='ver';b.textContent=b.dataset.n;b.removeAttribute('aria-label');abiertas.push(b);
- if(abiertas.length<2)return;
- intentos++;marcador.textContent='Intentos: '+intentos;
- var x=abiertas[0],y=abiertas[1];
- if(x.dataset.n===y.dataset.n){
-  x.className=y.className='ok';abiertas=[];
-  if(++parejas===platos.length)marcador.textContent='¡Completaste el memorama en '+intentos+' intentos!';
- }else espera=setTimeout(function(){
-  [x,y].forEach(function(e){tapar(e,[].indexOf.call(tablero.children,e))});abiertas=[];
- },900);
+function fin(){
+ estado='fin';dir=0;
+ if(puntos>record){record=puntos;try{localStorage.setItem('makech-record',record)}catch(e){}}
+ fondo();pinta(bicho,65,56);texto('FIN DEL JUEGO',110,C.o,12);texto('PUNTOS '+puntos,128,C.m);texto('RÉCORD '+record,140,C.m);texto('TOCA PARA JUGAR',168,C.o);
+ msg.textContent='Fin del juego. Puntos: '+puntos+'. Récord: '+record+'.';
 }
-document.getElementById('otra').onclick=nuevo;nuevo();
+function mover(e){var r=cv.getBoundingClientRect();jx=Math.max(0,Math.min(130,(e.clientX-r.left)*160/r.width-15))}
+cv.addEventListener('pointerdown',function(e){e.preventDefault();cv.focus({preventScroll:true});if(estado!=='juego')empezar();mover(e);cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',function(e){if(estado==='juego')mover(e)});
+cv.addEventListener('keydown',function(e){
+ if(e.key==='ArrowLeft'){dir=-1;e.preventDefault()}
+ else if(e.key==='ArrowRight'){dir=1;e.preventDefault()}
+ else if((e.key==='Enter'||e.key===' ')&&estado!=='juego'){e.preventDefault();empezar()}
+});
+cv.addEventListener('keyup',function(e){if(e.key==='ArrowLeft'||e.key==='ArrowRight')dir=0});
+cv.addEventListener('blur',function(){dir=0});
+fondo();pinta(bicho,65,56);texto('MAKECH',112,C.o,16);texto('ARCADE',128,C.m,10);texto('TOCA PARA JUGAR',168,C.o);
 })();
 </script>
 </body>
